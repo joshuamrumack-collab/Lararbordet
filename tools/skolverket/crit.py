@@ -1,7 +1,15 @@
 import json,glob,re,html,collections
+# Kända skrivfel i Skolverkets källtext (saknade mellanslag). Rättas innan texten bearbetas.
+SOURCE_FIXES=[
+    ('bedömningarmed','bedömningar med'),          # SYS
+    ('sammanhang ochmed','sammanhang och med'),     # GRSAKOM01
+    ('säkerhet</strong>fackspråk','säkerhet</strong> fackspråk'),  # SAMK
+]
 def paras(h):
     h=(h or '').replace('­','')
+    for a,b in SOURCE_FIXES: h=h.replace(a,b)
     h=re.sub(r'<h\d[^>]*>.*?</h\d>','',h,flags=re.S)
+    h=re.sub(r'<br\s*/?>',' ',h)  # radbrytning mellan ord blir mellanslag
     ps=re.findall(r'<p[^>]*>(.*?)</p>',h,flags=re.S)
     out=[]
     for p in ps:

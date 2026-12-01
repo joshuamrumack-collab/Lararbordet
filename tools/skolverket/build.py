@@ -60,7 +60,7 @@ for f in sorted(glob.glob('raw/*.json')):
     for p in plans: nitems+=sum(len(a[1]) for a in p['areas'])
     forms[fid]['subjects'].append({'id':code,'name':d['name'],'plans':plans})
 for f in forms.values(): f['subjects'].sort(key=lambda s:s['name'].lower())
-cat={'source':'Skolverket, Syllabus API','fetched':'2026-11-19','forms':list(forms.values())}
+cat={'source':'Skolverket, Syllabus API','fetched':__import__('datetime').date.today().isoformat(),'forms':list(forms.values())}
 s=json.dumps(cat,ensure_ascii=False,separators=(',',':'))
 open('catalog.json','w').write(s)
 print({f['id']:(len(f['subjects']),sum(len(x['plans']) for x in f['subjects'])) for f in forms.values()},'items',nitems,'size',round(len(s.encode())/1e6,2),'MB')
