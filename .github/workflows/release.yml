@@ -32,6 +32,8 @@ jobs:
           pip install playwright
           python -m playwright install --with-deps chromium
           python tests/ui_test.py
+      - name: Prestandatest
+        run: python tests/perf_test.py
 
   desktop:
     needs: test
