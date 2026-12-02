@@ -1,0 +1,37 @@
+name: Tester
+
+# Kör alla tester på pull requests (t.ex. den månatliga Skolverket-uppdateringen) och på andra
+# grenar än main, så att fel syns med ett rött kryss innan något slås ihop. Pushar till main
+# testas redan i "Bygg och släpp" innan något byggs eller släpps.
+on:
+  pull_request:
+  push:
+    branches-ignore: [main, gh-pages]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tester:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Bygg
+        run: npm run build
+      - name: Logiktester
+        run: npm test
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Installera Playwright
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Klicktest
+        run: python tests/ui_test.py
+      - name: Prestandatest
+        run: python tests/perf_test.py
