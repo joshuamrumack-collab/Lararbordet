@@ -11,3 +11,6 @@ else if(FIRST)welcomeModal();
 /* sparar direkt om fliken stängs eller byts medan en ändring väntar */
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&dirty&&!READONLY&&(DESKTOP?filePath:fileHandle)){clearTimeout(saveT);saveFile(false)}});
 setInterval(()=>{if(dirty&&!saving&&!READONLY&&(DESKTOP?filePath:fileHandle))saveFile(false)},45000);
+
+/* tidtagaruret för förtroendetid: uppdatera visningen varje halvminut */
+setInterval(()=>{const r=document.querySelector(".wt-run");if(r&&ui.trustStart)r.textContent="⏱ "+hm(Math.round((Date.now()-ui.trustStart)/60000))},30000);

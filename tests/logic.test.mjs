@@ -429,3 +429,27 @@ test("rullande schema: A/B/C-veckor och sammanslagning", () => {
   assert.equal(run('weeksLabel("r:3:1,3")'), "A och C-veckor (3-veckorsschema)");
   assert.equal(run('weeksLabel("r:2:2")'), "B-veckor");
 });
+
+test("arbetstid: dagens första och sista bundna tid, ramtid och saldo", () => {
+  const run = load();
+  run('state.schedule=[{id:"a",courseId:"c-sv",day:1,start:"08:10",end:"09:00",weeks:"alla"},{id:"b",courseId:"c-sv",day:1,start:"14:00",end:"15:30",weeks:"alla"},{id:"c",courseId:"c-sv",day:2,start:"10:00",end:"11:00",weeks:"alla"}]');
+  run('state.worktime={tasks:[{name:"Arbetslagsmöte",day:2,start:"15:00",end:"16:00"},{name:"Rastvakt",day:-1,min:40}]}');
+  const w = run('wtWeek(state,"2026-11-30")');
+  assert.equal(w.days[0].from, 490); assert.equal(w.days[0].to, 930);
+  assert.equal(w.days[0].lunch, 30, "lunch dras av på långa dagar");
+  assert.equal(w.days[0].work, 410);
+  assert.equal(w.days[1].from, 600); assert.equal(w.days[1].to, 960, "mötet förlänger dagen");
+  assert.equal(w.days[1].lunch, 30);
+  run(`state.schedule.push({id:"d",courseId:"c-sv",day:4,start:"08:00",end:"11:00",weeks:"alla"})`);
+  assert.equal(run(`wtWeek(state,"2026-11-30")`).days[3].lunch, 0, "kortare dag än 5 h: ingen lunch");
+  assert.equal(w.other, 40);
+  assert.equal(Math.round(w.target), Math.round(1360 * 60 / 38.8), "35 h per vecka på heltid");
+  run('state.worktime.grad=50');
+  assert.equal(Math.round(run('wtTarget(state)')), Math.round(1360 * 60 / 38.8 / 2));
+  run('state.worktime.log=[{date:"2026-11-30",type:"over",min:60},{date:"2026-12-01",type:"early",min:90}]');
+  assert.equal(run("wtBalance(state)"), -30);
+  run('state.worktime.trust=[{date:"2026-12-01",min:120,what:"Rättning och bedömning"},{date:"2026-11-02",min:60,what:"Planering"}]');
+  const t = run('trustSummary(state,"2026-12-02")');
+  assert.equal(t.week, 120); assert.equal(t.done, 180);
+  assert.ok(t.expected > 0 && t.expected < t.year);
+});
