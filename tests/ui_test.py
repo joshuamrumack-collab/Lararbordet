@@ -1,12 +1,22 @@
 """Klicktest av dist/index.html (kör `npm run build` först).
 Går igenom alla flikar och de viktigaste rutorna i dator- och telefonvy, i ljust och mörkt läge,
 och misslyckas om något JavaScript-fel uppstår."""
-import pathlib, sys
+import os, pathlib, re, sys
 from playwright.sync_api import sync_playwright
 
 URL = (pathlib.Path(__file__).resolve().parent.parent / "dist" / "index.html").as_uri()
 TABS = ["oversikt", "schema", "planering", "elever", "arshjul", "bedomning", "process", "innehall", "installningar"]
 fel = []
+# SKARMBILDER=<mapp> sparar en skärmbild efter varje steg, för visuell granskning
+BILDER = pathlib.Path(os.environ["SKARMBILDER"]) if os.environ.get("SKARMBILDER") else None
+läge = {"namn": ""}
+
+def bild(p, namn):
+    if not BILDER: return
+    BILDER.mkdir(parents=True, exist_ok=True)
+    fil = re.sub(r"[^a-z0-9åäö_-]+", "_", f"{läge['namn']}_{namn}".lower())
+    try: p.screenshot(path=str(BILDER / f"{fil}.png"))
+    except Exception: pass
 
 def ny_sida(b, tema, mobil=False):
     ctx = b.new_context(viewport={"width": 390, "height": 800} if mobil else {"width": 1280, "height": 900}, is_mobile=mobil, has_touch=mobil)
@@ -14,6 +24,7 @@ def ny_sida(b, tema, mobil=False):
     ctx.add_init_script(f"try{{localStorage.setItem('lb-theme','{tema}')}}catch(e){{}}")
     p = ctx.new_page(); p.set_default_timeout(5000)
     namn = f"{'telefon' if mobil else 'dator'}/{tema}"
+    läge["namn"] = namn
     p.on("pageerror", lambda e: fel.append(f"{namn}: {e}"))
     # nätverksfel (t.ex. GitHubs gräns för uppdateringskollen i bygget) räknas inte som fel i appen
     p.on("console", lambda m: m.type == "error" and not m.text.startswith("Failed to load resource") and fel.append(f"{namn} console: {m.text}"))
@@ -26,6 +37,7 @@ def steg(p, namn, fn):
         fn()
     except Exception as e:
         fel.append(f"{namn}: {str(e).splitlines()[0]}")
+    bild(p, namn)
     try:
         p.evaluate("closeModal()")
     except Exception:
@@ -99,7 +111,15 @@ with sync_playwright() as pw:
             if p.evaluate("trustSummary().done") != 60: raise Exception("förtroendetiden sparades inte")
         steg(p, "min arbetstid", arbetstid)
         gå(p, "schema")
-        steg(p, "lektion i veckovyn", lambda: (p.click(".occ:not(.cancelled) >> nth=0"), p.fill("#opl", "Plan"), p.click("#osave")))
+        def lektion_i_veckovyn():
+            # under lov är alla lektioner inställda: bläddra fram till en vecka med lektioner
+            for _ in range(8):
+                if p.locator(".occ:not(.cancelled)").count(): break
+                p.click("[data-a=sched-week][data-v='1']"); p.wait_for_timeout(100)
+            p.click(".occ:not(.cancelled) >> nth=0"); p.fill("#opl", "Plan"); p.click("#osave")
+            p.evaluate("closeModal()")
+            if p.locator("[data-a=sched-week][data-v='0']").count(): p.click("[data-a=sched-week][data-v='0']")
+        steg(p, "lektion i veckovyn", lektion_i_veckovyn)
         steg(p, "lektion i schemat", lambda: (p.click("[data-a=new-slot] >> nth=0"), p.fill("#sls", "1500"), p.fill("#sle", "1600"), p.click("#slok")))
         steg(p, "händelse", lambda: (p.click("[data-a=new-event] >> nth=0"), p.fill("#et", "Testdag"), p.click("#esave")))
         steg(p, "importera schema", lambda: p.click("[data-a=import-ics] >> nth=0"))
