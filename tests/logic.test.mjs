@@ -472,3 +472,37 @@ test("skolverksdata: varje plan har namngivna områden med innehåll", () => {
   }
   assert.ok(seen.has("NATV/NATV1000X") && seen.has("GRGRSVE01/7-9"));
 });
+
+test("sparade kriteriedelar flyttas när Skolverkets text ger ny uppdelning", () => {
+  const run = load();
+  assert.equal(run('critParts(critFor("DAK/DAKKLA31a").aspects[0],critFor("DAK/DAKKLA31a").levels).length'), 5);
+  assert.equal(run('critParts(critFor("SPE/SPETRA31").aspects[1],critFor("SPE/SPETRA31").levels).length'), 1);
+  const s = run(`normalize({courses:[{id:"c1",subjectId:"DAK/DAKKLA31a"},{id:"c2",subjectId:"SPE/SPETRA31"}],
+    assessments:[{id:"a1",courseId:"c1",aspects:[0]},{id:"a2",courseId:"c2",aspects:[1]}],
+    grades:{a1:{s1:{asm:{"0":{E:"g",C:"y"}}}},a2:{s1:{asm:{"1.0":{E:"g"},"1.3":{E:"r"},"1.5":{C:"y"}}},s2:{asm:{"1":{A:"g"}}}}},
+    kmat:{g1:{s1:{c1:{m:{"0":{E:"g"}},c:{"0":"Bra"}},c2:{m:{"1.0":{E:"g"},"1.1":{E:"g"}},c:{"1.0":"Ett","1.2":"Två","1.4":"Ett"}}}}}})`);
+  // ett helt kriterium blir fem delar med samma markering
+  assert.deepEqual(Object.keys(s.grades.a1.s1.asm).sort(), ["0.0", "0.1", "0.2", "0.3", "0.4"]);
+  assert.deepEqual(s.grades.a1.s1.asm["0.3"], { E: "g", C: "y" });
+  assert.deepEqual(s.kmat.g1.s1.c1.m["0.4"], { E: "g" });
+  assert.equal(s.kmat.g1.s1.c1.c["0.2"], "Bra");
+  // sex delar blir en: olika markeringar blir "delvis", lika behålls, kommentarer läggs ihop
+  assert.deepEqual(s.grades.a2.s1.asm, { "1": { E: "y", C: "y" } });
+  assert.deepEqual(s.kmat.g1.s1.c2.m, { "1": { E: "g" } });
+  assert.deepEqual(s.kmat.g1.s1.c2.c, { "1": "Ett / Två" });
+  // det som redan passar rörs inte
+  assert.deepEqual(s.grades.a2.s2.asm, { "1": { A: "g" } });
+  const again = run("JSON.stringify(migrateCritKeys(" + JSON.stringify(s) + "))");
+  assert.deepEqual(JSON.parse(again).grades, s.grades);
+});
+
+test("betygskriteriernas delar visar ingen lös asterisk, och meningsgränserna är oförändrade", () => {
+  const run = load();
+  assert.deepEqual(run('balanceBold(splitSent("Processen är *oformulerad. Eleven gör* något. Sen *bra*."))'),
+    ["Processen är *oformulerad.*", "*Eleven gör* något.", "Sen *bra*."]);
+  const r = run(`(()=>{let loose=[],moved=0;const all=CRIT();for(const k in all)for(const y in all[k])for(const l in all[k][y])for(const p of all[k][y][l]){
+    const a=splitSent(p),b=balanceBold(a);if(a.length!==b.length||a.some((t,i)=>t.replace(/\\*/g,"").trim()!==b[i].replace(/\\*/g,"").trim()))moved++;
+    for(const t of b)if(t.replace(/\\*([^*]+)\\*/g,"").includes("*"))loose.push(t)}return {loose:loose.slice(0,3),n:loose.length,moved}})()`);
+  assert.equal(r.moved, 0);
+  assert.equal(r.n, 0, JSON.stringify(r.loose));
+});

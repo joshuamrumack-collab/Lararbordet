@@ -83,8 +83,27 @@ function markToGrade(m,scaleKey){m=m||{};const has=Object.values(m).some(Boolean
  return ["F","E","D","C","B","A"][step]}
 /* Ett kriterium kan delas i sina meningar (delar), t.ex. lyssna, läsa, välja källor. Delas bara om alla nivåer har lika många meningar. */
 const splitSent=t=>String(t||"").trim().split(/(?<=[.!?])\s+(?=[A-ZÅÄÖ*])/).filter(Boolean);
-function critParts(A,levels){const lv=levels.filter(k=>A[k]);if(!lv.length)return [A];const sp=lv.map(k=>splitSent(A[k]));const n=sp[0].length;
+/* En fetstil som går över en meningsgräns stängs i slutet av delen och öppnas igen i nästa, så att ingen lös asterisk syns.
+   Själva meningsgränserna ändras inte (sparade delnycklar bygger på dem). */
+const balanceBold=ps=>{let open=false;return ps.map(t=>{let x=t;if(open){if(x.startsWith("*"))x=x.slice(1);else x="*"+x}
+ open=((x.match(/\*/g)||[]).length%2)===1;if(open){if(x.endsWith("*"))x=x.slice(0,-1).trimEnd();else x=x+"*"}return x})};
+function critParts(A,levels){const lv=levels.filter(k=>A[k]);if(!lv.length)return [A];const sp=lv.map(k=>balanceBold(splitSent(A[k])));const n=sp[0].length;
  if(n<2||sp.some(x=>x.length!==n))return [A];return Array.from({length:n},(_,j)=>{const o={};lv.forEach((k,i)=>o[k]=sp[i][j]);return o})}
+/* När Skolverkets text ändras kan ett kriterium delas i fler eller färre delar. Sparade markeringar och kommentarer
+   (nyckel "i" eller "i.j") flyttas då till den nya uppdelningen: en hel markering gäller alla delar, och flera delar
+   slås ihop till en (olika markeringar blir "delvis", kommentarerna läggs efter varandra). Rör inget som redan passar. */
+function fitCritKeys(map,cr,isText){if(!map||typeof map!=="object"||!cr)return map;
+ cr.aspects.forEach((A,i)=>{const n=critParts(A,cr.levels).length;const own=Object.keys(map).filter(k=>k===String(i)||k.startsWith(i+"."));if(!own.length)return;
+  const fits=n<2?own.every(k=>k===String(i)):own.every(k=>k.startsWith(i+".")&&+k.split(".")[1]<n);if(fits)return;
+  let merged;if(isText){merged=[...new Set(own.map(k=>String(map[k]||"").trim()).filter(Boolean))].join(" / ")}
+  else{merged={};own.forEach(k=>Object.entries(map[k]||{}).forEach(([lv,m])=>{if(!m)return;merged[lv]=merged[lv]===undefined||merged[lv]===m?m:"y"}))}
+  own.forEach(k=>delete map[k]);if(isText?!merged:!Object.keys(merged).length)return;
+  const keys=n<2?[String(i)]:Array.from({length:n},(_,j)=>i+"."+j);keys.forEach(k=>map[k]=isText?merged:Object.assign({},merged))});
+ return map}
+function migrateCritKeys(s){const crOf=cid=>{const c=(s.courses||[]).find(x=>x.id===cid);return c?critFor(c.subjectId):null};
+ (s.assessments||[]).forEach(a=>{const g=(s.grades||{})[a.id];if(!g||!(a.aspects||[]).length)return;const cr=crOf(a.courseId);if(!cr)return;Object.values(g).forEach(r=>{if(r&&r.asm)fitCritKeys(r.asm,cr,false)})});
+ Object.values(s.kmat||{}).forEach(bg=>Object.values(bg||{}).forEach(bs=>Object.entries(bs||{}).forEach(([cid,km])=>{const cr=crOf(cid);if(!cr||!km)return;fitCritKeys(km.m,cr,false);fitCritKeys(km.c,cr,true)})));
+ return s}
 /* Aspektens steg ur delarnas markeringar: medianen av delarnas steg */
 function partsToGrade(asm,i,nParts,scaleKey){const gs=[];for(let j=0;j<nParts;j++){const g=markToGrade((asm||{})[nParts>1?i+"."+j:String(i)],scaleKey);if(g)gs.push(g)}
  if(!gs.length)return null;const order=scaleKey==="lokal"?["1","2","3","4","5"]:["F","E","D","C","B","A"];const v=gs.map(g=>order.indexOf(g)).sort((a,b)=>a-b);return order[v[Math.floor((v.length-1)/2)]]}
