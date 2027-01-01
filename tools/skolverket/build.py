@@ -51,6 +51,7 @@ def plans_of(d):
 if __name__!='__main__': raise SystemExit  # bara funktionerna behövs vid import
 forms={k:{'id':k,'name':n,'subjects':[]} for k,n in FORMS}
 nitems=0
+used=[]  # filer som faktiskt ger ämnen i katalogen
 for f in sorted(glob.glob('raw/*.json')):
     d=json.load(open(f))['subject'];st=set(d['schoolTypes']);typ=d['typeOfSyllabus'];code=d['code']
     fid=form_of(st,typ)
@@ -58,9 +59,12 @@ for f in sorted(glob.glob('raw/*.json')):
     plans=plans_of(d)
     if not plans: continue
     for p in plans: nitems+=sum(len(a[1]) for a in p['areas'])
-    forms[fid]['subjects'].append({'id':code,'name':d['name'],'plans':plans})
+    forms[fid]['subjects'].append({'id':code,'name':d['name'],'plans':plans});used.append(f)
 for f in forms.values(): f['subjects'].sort(key=lambda s:s['name'].lower())
-cat={'source':'Skolverket, Syllabus API','fetched':'2026-11-19','forms':list(forms.values())}
+# hämtdatum = när den äldsta filen som ger ämnen i katalogen hämtades (fetch.py återanvänder redan hämtade filer)
+import os,datetime
+fetched=datetime.date.fromtimestamp(min(os.path.getmtime(f) for f in used)).isoformat() if used else datetime.date.today().isoformat()
+cat={'source':'Skolverket, Syllabus API','fetched':fetched,'forms':list(forms.values())}
 s=json.dumps(cat,ensure_ascii=False,separators=(',',':'))
 open('catalog.json','w').write(s)
 print({f['id']:(len(f['subjects']),sum(len(x['plans']) for x in f['subjects'])) for f in forms.values()},'items',nitems,'size',round(len(s.encode())/1e6,2),'MB')

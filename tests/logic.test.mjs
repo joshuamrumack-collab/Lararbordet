@@ -453,3 +453,72 @@ test("arbetstid: dagens första och sista bundna tid, ramtid och saldo", () => {
   assert.equal(t.week, 120); assert.equal(t.done, 180);
   assert.ok(t.expected > 0 && t.expected < t.year);
 });
+
+test("skolverksdata: inga ihopklistrade ord från bearbetningen av betygskriterierna", () => {
+  const all = JSON.stringify(DATA.crit);
+  // kända fel: fetstilsgränser och <br> som tog bort mellanslaget mellan två ord
+  for (const bad of ["ändamålsenligaoch", "säkerhetenkla", "mycketgod", "med*enkla*", "*komplex*problem", "med säkerhetavancerad"])
+    assert.ok(!all.includes(bad), "hittade " + bad);
+  // varje fetstilsmarkering ska vara parad, annars syns en lös asterisk i appen
+  for (const v of Object.values(DATA.crit)) for (const d of Object.values(v)) for (const ps of Object.values(d))
+    for (const p of ps) assert.equal((p.match(/\*/g) || []).length % 2, 0, p.slice(0, 80));
+});
+
+test("skolverksdata: varje plan har namngivna områden med innehåll", () => {
+  const seen = new Set();
+  for (const f of DATA.catalog.forms) for (const s of f.subjects) for (const p of s.plans) {
+    seen.add(p.id);
+    assert.ok(p.areas.length && p.areas.every(a => a[0] && a[1].length && a[1].every(t => t.trim())), "tomt område i " + p.id);
+  }
+  assert.ok(seen.has("NATV/NATV1000X") && seen.has("GRGRSVE01/7-9"));
+});
+
+test("sparade kriteriedelar flyttas när Skolverkets text ger ny uppdelning", () => {
+  const run = load();
+  assert.equal(run('critParts(critFor("DAK/DAKKLA31a").aspects[0],critFor("DAK/DAKKLA31a").levels).length'), 5);
+  assert.equal(run('critParts(critFor("SPE/SPETRA31").aspects[1],critFor("SPE/SPETRA31").levels).length'), 1);
+  const s = run(`normalize({courses:[{id:"c1",subjectId:"DAK/DAKKLA31a"},{id:"c2",subjectId:"SPE/SPETRA31"}],
+    assessments:[{id:"a1",courseId:"c1",aspects:[0]},{id:"a2",courseId:"c2",aspects:[1]}],
+    grades:{a1:{s1:{asm:{"0":{E:"g",C:"y"}}}},a2:{s1:{k:"C",asp:{"1":"E"},asm:{"1.0":{E:"g"},"1.3":{E:"r"},"1.5":{C:"y"}}},s2:{asm:{"1":{A:"g"}}},
+      s3:{k:"E",asp:{"1":"E"},asm:{"1.0":{E:"g"},"1.1":{E:"g"},"1.2":{E:"g"},"1.3":{E:"g"},"1.4":{E:"g"},"1.5":{E:"r"}}}}},
+    archive:[{id:"y1",courses:[{id:"c9",subjectId:"DAK/DAKKLA31a"}],assessments:[],grades:{},kmat:{g9:{s9:{c9:{m:{},c:{"0":"Arkiv"}}}}}}],
+    kmat:{g1:{s1:{c1:{m:{"0":{E:"g"}},c:{"0":"Bra"}},c2:{m:{"1.0":{E:"g"},"1.1":{E:"g"}},c:{"1.0":"Ett","1.2":"Två","1.4":"Ett"}}}}}})`);
+  // ett helt kriterium blir fem delar med samma markering
+  assert.deepEqual(Object.keys(s.grades.a1.s1.asm).sort(), ["0.0", "0.1", "0.2", "0.3", "0.4"]);
+  assert.deepEqual(s.grades.a1.s1.asm["0.3"], { E: "g", C: "y" });
+  assert.deepEqual(s.kmat.g1.s1.c1.m["0.4"], { E: "g" });
+  assert.equal(s.kmat.g1.s1.c1.c["0.2"], "Bra");
+  // sex delar blir en: olika markeringar blir "delvis", lika behålls, kommentarer läggs ihop
+  assert.deepEqual(s.grades.a2.s1.asm, { "1": { E: "y", C: "y" } });
+  assert.deepEqual(s.kmat.g1.s1.c2.m, { "1": { E: "g" } });
+  assert.deepEqual(s.kmat.g1.s1.c2.c, { "1": "Ett / Två" });
+  // kriteriets steg räknas om ur de flyttade delarna, det samlade omdömet (k) rörs inte
+  assert.equal(s.grades.a2.s1.asp["1"], "F");
+  assert.equal(s.grades.a2.s1.k, "C");
+  assert.deepEqual(s.grades.a2.s3.asm, { "1": { E: "g" } });
+  assert.equal(s.grades.a2.s3.asp["1"], "E");
+  // arkiverade läsår flyttas med sina egna kurser
+  assert.deepEqual(s.archive[0].kmat.g9.s9.c9.c, { "0.0": "Arkiv", "0.1": "Arkiv", "0.2": "Arkiv", "0.3": "Arkiv", "0.4": "Arkiv" });
+  // det som redan passar rörs inte
+  assert.deepEqual(s.grades.a2.s2.asm, { "1": { A: "g" } });
+  const again = run("JSON.stringify(migrateCritKeys(" + JSON.stringify(s) + "))");
+  assert.deepEqual(JSON.parse(again).grades, s.grades);
+});
+
+test("betygskriteriernas delar visar ingen lös asterisk, och meningsgränserna är oförändrade", () => {
+  const run = load();
+  assert.deepEqual(run('balanceBold(splitSent("Processen är *oformulerad. Eleven gör* något. Sen *bra*."))'),
+    ["Processen är *oformulerad.*", "*Eleven gör* något.", "Sen *bra*."]);
+  const r = run(`(()=>{let loose=[],moved=0;const all=CRIT();for(const k in all)for(const y in all[k])for(const l in all[k][y])for(const p of all[k][y][l]){
+    const a=splitSent(p),b=balanceBold(a);if(a.length!==b.length||a.some((t,i)=>t.replace(/\\*/g,"").trim()!==b[i].replace(/\\*/g,"").trim()))moved++;
+    for(const t of b)if(t.replace(/\\*([^*]+)\\*/g,"").includes("*"))loose.push(t)}return {loose:loose.slice(0,3),n:loose.length,moved}})()`);
+  assert.equal(r.moved, 0);
+  assert.equal(r.n, 0, JSON.stringify(r.loose));
+  // och det som faktiskt visas: delarna från critParts för varje kriterium i alla planer
+  const v = run(`(()=>{let loose=[],parts=0;for(const id of Object.keys(PLAN)){const cr=critFor(id);if(!cr)continue;
+    for(const A of cr.aspects)for(const pt of critParts(A,cr.levels))for(const t of Object.values(pt)){parts++;if(String(t||"").replace(/\\*([^*]+)\\*/g,"").includes("*"))loose.push(id+": "+t)}}
+    return {parts,n:loose.length,loose:loose.slice(0,3)}})()`);
+  assert.ok(v.parts > 10000);
+  assert.equal(v.n, 0, JSON.stringify(v.loose));
+  assert.deepEqual(run('critParts({E:"Arbetet är *oformulerad. Eleven gör* något.",C:"Arbetet är *formulerad. Eleven gör* mer.",A:"Arbetet är *väl formulerad. Eleven gör* allt."},["E","C","A"])[0].E'), "Arbetet är *oformulerad.*");
+});

@@ -78,7 +78,7 @@ function emptyState(){return {v:2,example:false,updated:Date.now(),scale:"af",ye
 function normalize(s){const e=emptyState();const o=Object.assign(e,s||{});for(const k of ["courses","units","events","groups","assessments","mine","lessons","archive","schedule","process"]) if(!Array.isArray(o[k]))o[k]=[];if(!o.grades||typeof o.grades!=="object")o.grades={};if(!o.manual)o.manual={};if(!o.custom)o.custom={};if(!o.cancel||typeof o.cancel!=="object")o.cancel={};if(!o.extra)o.extra={};if(!o.kmat||typeof o.kmat!=="object")o.kmat={};if(!o.removed||typeof o.removed!=="object")o.removed={};
  /* äldre filer (v1) hade ämnena inbäddade: behåll egna ämnen, och gamla förkortade listor som används av kurser */
  if(o.subjects){const used=new Set(o.courses.map(c=>c.subjectId));Object.values(o.subjects).forEach(x=>{if(!x||!x.id)return;if(!x.builtin)o.custom[x.id]=x;else if(used.has(x.id))o.custom[x.id]=Object.assign({},x,{builtin:false,stage:(x.stage||"")+" (äldre förkortad lista)"})});delete o.subjects}
- o.mine=o.mine.filter(id=>PLAN[id]);o.v=2;return o}
+ o.mine=o.mine.filter(id=>PLAN[id]);if(typeof migrateCritKeys==='function')try{migrateCritKeys(o)}catch(e){}o.v=2;return o}
 
 
 /* ---------- härledda data ---------- */
