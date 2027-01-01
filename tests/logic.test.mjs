@@ -453,3 +453,22 @@ test("arbetstid: dagens första och sista bundna tid, ramtid och saldo", () => {
   assert.equal(t.week, 120); assert.equal(t.done, 180);
   assert.ok(t.expected > 0 && t.expected < t.year);
 });
+
+test("skolverksdata: inga ihopklistrade ord från bearbetningen av betygskriterierna", () => {
+  const all = JSON.stringify(DATA.crit);
+  // kända fel: fetstilsgränser och <br> som tog bort mellanslaget mellan två ord
+  for (const bad of ["ändamålsenligaoch", "säkerhetenkla", "mycketgod", "med*enkla*", "*komplex*problem", "med säkerhetavancerad"])
+    assert.ok(!all.includes(bad), "hittade " + bad);
+  // varje fetstilsmarkering ska vara parad, annars syns en lös asterisk i appen
+  for (const v of Object.values(DATA.crit)) for (const d of Object.values(v)) for (const ps of Object.values(d))
+    for (const p of ps) assert.equal((p.match(/\*/g) || []).length % 2, 0, p.slice(0, 80));
+});
+
+test("skolverksdata: varje plan har namngivna områden med innehåll", () => {
+  const seen = new Set();
+  for (const f of DATA.catalog.forms) for (const s of f.subjects) for (const p of s.plans) {
+    seen.add(p.id);
+    assert.ok(p.areas.length && p.areas.every(a => a[0] && a[1].length && a[1].every(t => t.trim())), "tomt område i " + p.id);
+  }
+  assert.ok(seen.has("NATV/NATV1000X") && seen.has("GRGRSVE01/7-9"));
+});
