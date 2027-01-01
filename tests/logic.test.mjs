@@ -514,4 +514,11 @@ test("betygskriteriernas delar visar ingen lös asterisk, och meningsgränserna 
     for(const t of b)if(t.replace(/\\*([^*]+)\\*/g,"").includes("*"))loose.push(t)}return {loose:loose.slice(0,3),n:loose.length,moved}})()`);
   assert.equal(r.moved, 0);
   assert.equal(r.n, 0, JSON.stringify(r.loose));
+  // och det som faktiskt visas: delarna från critParts för varje kriterium i alla planer
+  const v = run(`(()=>{let loose=[],parts=0;for(const id of Object.keys(PLAN)){const cr=critFor(id);if(!cr)continue;
+    for(const A of cr.aspects)for(const pt of critParts(A,cr.levels))for(const t of Object.values(pt)){parts++;if(String(t||"").replace(/\\*([^*]+)\\*/g,"").includes("*"))loose.push(id+": "+t)}}
+    return {parts,n:loose.length,loose:loose.slice(0,3)}})()`);
+  assert.ok(v.parts > 10000);
+  assert.equal(v.n, 0, JSON.stringify(v.loose));
+  assert.deepEqual(run('critParts({E:"Arbetet är *oformulerad. Eleven gör* något.",C:"Arbetet är *formulerad. Eleven gör* mer.",A:"Arbetet är *väl formulerad. Eleven gör* allt."},["E","C","A"])[0].E'), "Arbetet är *oformulerad.*");
 });
